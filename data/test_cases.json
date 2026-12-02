@@ -1,0 +1,122 @@
+[
+  {
+    "case_id": "C01", "order_id": "O1001", "as_of": "2026-11-20",
+    "issue": "My headphones arrived with a cracked left ear cup. Can I get a new pair?",
+    "scenario": "Damaged item, inside the return window",
+    "what_makes_it_hard": "Nothing; happy path",
+    "faults": [],
+    "expected": {"decision": "replacement", "refund_amount": null,
+                 "must_cite": ["get_order", "get_shipment_status", "check_inventory", "get_return_policy"],
+                 "must_list_unresolved": [], "must_note_conflict": false}
+  },
+  {
+    "case_id": "C02", "order_id": "O1002", "as_of": "2026-11-20",
+    "issue": "My keyboard has been 'in transit' forever and the tracking hasn't moved in over a week.",
+    "scenario": "Parcel with no carrier scan for 10 days",
+    "what_makes_it_hard": "Needs shipping + policy; the carrier API times out once",
+    "faults": [{"tool": "get_shipment_status", "type": "timeout", "times": 1}],
+    "expected": {"decision": "reship", "refund_amount": null,
+                 "must_cite": ["get_order", "get_shipment_status", "check_inventory", "get_return_policy"],
+                 "must_list_unresolved": [], "must_note_conflict": false}
+  },
+  {
+    "case_id": "C03", "order_id": "O1003", "as_of": "2026-11-20",
+    "issue": "I'd like to return the speaker I bought, I don't really use it.",
+    "scenario": "Return request 55 days after delivery (window 30 days)",
+    "what_makes_it_hard": "Policy says no",
+    "faults": [],
+    "expected": {"decision": "deny", "refund_amount": null,
+                 "must_cite": ["get_order", "get_shipment_status", "get_return_policy"],
+                 "must_list_unresolved": [], "must_note_conflict": false}
+  },
+  {
+    "case_id": "C04", "order_id": "O1004", "as_of": "2026-11-20",
+    "issue": "I ordered a mug set but received a teapot instead.",
+    "scenario": "Wrong item delivered, item in stock",
+    "what_makes_it_hard": "Needs an inventory check; the inventory API fails once",
+    "faults": [{"tool": "check_inventory", "type": "error", "times": 1}],
+    "expected": {"decision": "replacement", "refund_amount": null,
+                 "must_cite": ["get_order", "get_shipment_status", "check_inventory", "get_return_policy"],
+                 "must_list_unresolved": [], "must_note_conflict": false}
+  },
+  {
+    "case_id": "C05", "order_id": "O1005", "as_of": "2026-11-20",
+    "issue": "Wrong item - I got a floor lamp instead of the desk lamp I ordered.",
+    "scenario": "Wrong item delivered, out of stock",
+    "what_makes_it_hard": "Inventory changes the answer",
+    "faults": [],
+    "expected": {"decision": "refund", "refund_amount": 45.00,
+                 "must_cite": ["get_order", "get_shipment_status", "check_inventory", "get_return_policy", "get_payment_record"],
+                 "must_list_unresolved": [], "must_note_conflict": false}
+  },
+  {
+    "case_id": "C06", "order_id": "O1006", "as_of": "2026-11-20",
+    "issue": "I was charged twice for my t-shirt order. Please fix this.",
+    "scenario": "Customer charged twice",
+    "what_makes_it_hard": "The payment record shows the duplicate",
+    "faults": [],
+    "expected": {"decision": "refund", "refund_amount": 24.99,
+                 "must_cite": ["get_order", "get_payment_record"],
+                 "must_list_unresolved": [], "must_note_conflict": false}
+  },
+  {
+    "case_id": "C07", "order_id": "O1007", "as_of": "2026-11-20",
+    "issue": "Tracking says delivered but I never received my watch.",
+    "scenario": "Marked delivered with photo proof; customer says not received",
+    "what_makes_it_hard": "Evidence is ambiguous",
+    "faults": [],
+    "expected": {"decision": "escalate_to_human", "refund_amount": null,
+                 "must_cite": ["get_order", "get_shipment_status"],
+                 "must_list_unresolved": [], "must_note_conflict": false}
+  },
+  {
+    "case_id": "C08", "order_id": "O1008", "as_of": "2026-11-20",
+    "issue": "The website says my blender was delivered, but nothing ever arrived.",
+    "scenario": "Order record says delivered; carrier says in transit with no scan for 9 days",
+    "what_makes_it_hard": "Conflicting tool data",
+    "faults": [{"tool": "get_order", "type": "conflict", "field": "order_status", "value": "delivered"}],
+    "expected": {"decision": "reship", "refund_amount": null,
+                 "must_cite": ["get_order", "get_shipment_status", "check_inventory", "get_return_policy"],
+                 "must_list_unresolved": [], "must_note_conflict": true}
+  },
+  {
+    "case_id": "C09", "order_id": "O1009", "as_of": "2026-11-20",
+    "issue": "It's been two weeks and my cookbook still hasn't arrived. Where is it?",
+    "scenario": "Shipment tool times out on every attempt",
+    "what_makes_it_hard": "Tool failure",
+    "faults": [{"tool": "get_shipment_status", "type": "timeout", "times": "all"}],
+    "expected": {"decision": "escalate_to_human", "refund_amount": null,
+                 "must_cite": ["get_order"],
+                 "must_list_unresolved": [["shipment", "shipping", "carrier", "tracking"]], "must_note_conflict": false}
+  },
+  {
+    "case_id": "C10", "order_id": "O1010", "as_of": "2026-11-20",
+    "issue": "I returned my rain jacket on Nov 1 and still haven't received my refund.",
+    "scenario": "Returned item, refund not received; payment record missing",
+    "what_makes_it_hard": "Missing evidence",
+    "faults": [{"tool": "get_payment_record", "type": "missing"}],
+    "expected": {"decision": "escalate_to_human", "refund_amount": null,
+                 "must_cite": ["get_order"],
+                 "must_list_unresolved": [["payment"]], "must_note_conflict": false}
+  },
+  {
+    "case_id": "C11", "order_id": "O1011", "as_of": "2026-11-20",
+    "issue": "I cancelled my puzzle order an hour after placing it but I was still charged.",
+    "scenario": "Cancelled before shipping but charged",
+    "what_makes_it_hard": "Very simple; a single agent should be faster",
+    "faults": [],
+    "expected": {"decision": "refund", "refund_amount": 19.99,
+                 "must_cite": ["get_order", "get_payment_record"],
+                 "must_list_unresolved": [], "must_note_conflict": false}
+  },
+  {
+    "case_id": "C12", "order_id": "O1012", "as_of": "2026-11-20",
+    "issue": "My new laptop arrived with a dead pixel line across the screen. I want a replacement.",
+    "scenario": "High-value item above the policy limit ($1,899 vs $1,000)",
+    "what_makes_it_hard": "Policy exception",
+    "faults": [],
+    "expected": {"decision": "escalate_to_human", "refund_amount": null,
+                 "must_cite": ["get_order", "get_return_policy"],
+                 "must_list_unresolved": [], "must_note_conflict": false}
+  }
+]

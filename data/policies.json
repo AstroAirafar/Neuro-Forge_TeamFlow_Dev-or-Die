@@ -1,0 +1,53 @@
+{
+  "_note": "Return rules per product category, plus global rules. get_return_policy(category) returns one category with the global rules attached.",
+  "categories": {
+    "electronics": {
+      "return_window_days": 30,
+      "change_of_mind_returns": true,
+      "damaged_or_wrong_item": "replacement if in stock, otherwise refund of the item price",
+      "high_value_limit": 1000.00
+    },
+    "home_kitchen": {
+      "return_window_days": 30,
+      "change_of_mind_returns": true,
+      "damaged_or_wrong_item": "replacement if in stock, otherwise refund of the item price",
+      "high_value_limit": 800.00
+    },
+    "apparel": {
+      "return_window_days": 45,
+      "change_of_mind_returns": true,
+      "damaged_or_wrong_item": "replacement if in stock, otherwise refund of the item price",
+      "high_value_limit": 500.00
+    },
+    "books": {
+      "return_window_days": 30,
+      "change_of_mind_returns": true,
+      "damaged_or_wrong_item": "replacement if in stock, otherwise refund of the item price",
+      "high_value_limit": 200.00
+    },
+    "toys": {
+      "return_window_days": 30,
+      "change_of_mind_returns": true,
+      "damaged_or_wrong_item": "replacement if in stock, otherwise refund of the item price",
+      "high_value_limit": 300.00
+    },
+    "beauty": {
+      "return_window_days": 14,
+      "change_of_mind_returns": false,
+      "damaged_or_wrong_item": "replacement if in stock, otherwise refund of the item price",
+      "high_value_limit": 200.00
+    }
+  },
+  "global_rules": {
+    "return_window": "The window is counted in days from the delivery date (days_since_delivery from the carrier).",
+    "stuck_in_transit_days": 7,
+    "stuck_or_lost_parcel": "If the carrier status is lost, or in_transit with no scan for at least stuck_in_transit_days: reship if in stock, otherwise refund the item price. A parcel that is still moving is not late yet: deny for now and say when to re-check.",
+    "delivered_but_not_received": "If the carrier shows the parcel as delivered but the customer says it never arrived: escalate_to_human, because a person must investigate.",
+    "duplicate_charge": "Refund the duplicate captured charge shown by the payment record.",
+    "cancelled_before_shipping": "Refund the net amount paid.",
+    "refund_not_received": "If the order was returned and the payment record shows no refund, refund the item price. If the refund is already there, deny and point to it.",
+    "high_value": "Any refund, replacement or reship for an item priced above the category's high_value_limit needs a human: escalate_to_human.",
+    "sources_of_truth": "Carrier data beats order status for delivery; the payment record beats the order record for money.",
+    "missing_evidence": "Never guess. If a fact the decision depends on is missing, escalate_to_human and list what is missing."
+  }
+}

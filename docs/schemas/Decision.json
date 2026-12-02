@@ -1,0 +1,85 @@
+{
+  "description": "The final recommendation. Nothing is executed: a person or a downstream system acts on it.",
+  "properties": {
+    "issue_type": {
+      "description": "Type of the customer's complaint.",
+      "enum": [
+        "damaged",
+        "wrong_item",
+        "return_request",
+        "not_received",
+        "duplicate_charge",
+        "cancelled",
+        "refund_status",
+        "other"
+      ],
+      "title": "Issue Type",
+      "type": "string"
+    },
+    "decision": {
+      "description": "refund, replacement, reship, deny or escalate_to_human.",
+      "enum": [
+        "refund",
+        "replacement",
+        "reship",
+        "deny",
+        "escalate_to_human"
+      ],
+      "title": "Decision",
+      "type": "string"
+    },
+    "reasons": {
+      "description": "Short reasons; each names the fact and the rule it relies on.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Reasons",
+      "type": "array"
+    },
+    "evidence": {
+      "description": "One line per tool output relied on, starting with the tool name, e.g. 'get_shipment_status: in_transit, last scan 2026-11-11'.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Evidence",
+      "type": "array"
+    },
+    "unresolved_conditions": {
+      "description": "Anything missing, failed or needing a human, one item per line.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Unresolved Conditions",
+      "type": "array"
+    },
+    "conflicts_noted": {
+      "description": "Each disagreement between sources: both values and the rule that settled it.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Conflicts Noted",
+      "type": "array"
+    },
+    "refund_amount": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Required when decision is refund; never more than the net amount paid.",
+      "title": "Refund Amount"
+    }
+  },
+  "required": [
+    "issue_type",
+    "decision",
+    "reasons",
+    "evidence"
+  ],
+  "title": "Decision",
+  "type": "object"
+}

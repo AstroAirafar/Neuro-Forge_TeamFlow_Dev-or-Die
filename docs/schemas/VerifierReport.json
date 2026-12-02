@@ -1,0 +1,23 @@
+{
+  "description": "The verifier's verdict on a recommendation.",
+  "properties": {
+    "approved": {
+      "description": "True only if the decision follows the rules and the evidence.",
+      "title": "Approved",
+      "type": "boolean"
+    },
+    "issues": {
+      "description": "One short sentence per problem; empty when approved.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Issues",
+      "type": "array"
+    }
+  },
+  "required": [
+    "approved"
+  ],
+  "title": "VerifierReport",
+  "type": "object"
+}

@@ -1,0 +1,120 @@
+{
+  "description": "Final answer of the shipping analyst: where the parcel is, according to the carrier.",
+  "properties": {
+    "summary": {
+      "description": "One or two sentences on where the parcel is.",
+      "title": "Summary",
+      "type": "string"
+    },
+    "status": {
+      "description": "ok; conflict; tool_error if the carrier lookup failed; missing_input if no record exists.",
+      "enum": [
+        "ok",
+        "conflict",
+        "tool_error",
+        "missing_input"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "shipment_status": {
+      "description": "Carrier status exactly as returned (delivered, in_transit, not_shipped, lost), or 'unknown' if the lookup failed.",
+      "title": "Shipment Status",
+      "type": "string"
+    },
+    "carrier": {
+      "default": "unknown",
+      "description": "Carrier name, or 'unknown'.",
+      "title": "Carrier",
+      "type": "string"
+    },
+    "last_scan_date": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Date of the last carrier scan (YYYY-MM-DD).",
+      "title": "Last Scan Date"
+    },
+    "delivery_date": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Delivery date (YYYY-MM-DD), if delivered.",
+      "title": "Delivery Date"
+    },
+    "days_since_last_scan": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Copied from the tool output.",
+      "title": "Days Since Last Scan"
+    },
+    "days_since_delivery": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Copied from the tool output.",
+      "title": "Days Since Delivery"
+    },
+    "proof_of_delivery": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Signature or photo, if any.",
+      "title": "Proof Of Delivery"
+    },
+    "conflicts": {
+      "description": "Disagreements with the order finding, if one was given.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Conflicts",
+      "type": "array"
+    },
+    "unresolved": {
+      "description": "Anything missing or failed, one item per line.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Unresolved",
+      "type": "array"
+    }
+  },
+  "required": [
+    "summary",
+    "status",
+    "shipment_status"
+  ],
+  "title": "ShippingReport",
+  "type": "object"
+}

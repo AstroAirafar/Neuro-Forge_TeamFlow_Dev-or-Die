@@ -1,0 +1,97 @@
+{
+  "description": "The final output of every mode.",
+  "properties": {
+    "order_id": {
+      "title": "Order Id",
+      "type": "string"
+    },
+    "decision": {
+      "enum": [
+        "refund",
+        "replacement",
+        "reship",
+        "deny",
+        "escalate_to_human"
+      ],
+      "title": "Decision",
+      "type": "string"
+    },
+    "issue_type": {
+      "default": "other",
+      "enum": [
+        "damaged",
+        "wrong_item",
+        "return_request",
+        "not_received",
+        "duplicate_charge",
+        "cancelled",
+        "refund_status",
+        "other"
+      ],
+      "title": "Issue Type",
+      "type": "string"
+    },
+    "reasons": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Reasons",
+      "type": "array"
+    },
+    "evidence": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Evidence",
+      "type": "array"
+    },
+    "unresolved_conditions": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Unresolved Conditions",
+      "type": "array"
+    },
+    "conflicts_noted": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Conflicts Noted",
+      "type": "array"
+    },
+    "refund_amount": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Refund Amount"
+    },
+    "produced_by": {
+      "default": "",
+      "title": "Produced By",
+      "type": "string"
+    },
+    "attempt": {
+      "default": 1,
+      "title": "Attempt",
+      "type": "integer"
+    },
+    "executed": {
+      "const": false,
+      "default": false,
+      "title": "Executed",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "order_id",
+    "decision"
+  ],
+  "title": "Recommendation",
+  "type": "object"
+}

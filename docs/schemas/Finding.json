@@ -1,0 +1,66 @@
+{
+  "description": "What every specialist hands off. Code fills order_id and evidence; the model fills facts.",
+  "properties": {
+    "agent": {
+      "title": "Agent",
+      "type": "string"
+    },
+    "order_id": {
+      "title": "Order Id",
+      "type": "string"
+    },
+    "summary": {
+      "title": "Summary",
+      "type": "string"
+    },
+    "facts": {
+      "additionalProperties": true,
+      "title": "Facts",
+      "type": "object"
+    },
+    "evidence": {
+      "additionalProperties": true,
+      "title": "Evidence",
+      "type": "object"
+    },
+    "status": {
+      "default": "ok",
+      "enum": [
+        "ok",
+        "conflict",
+        "tool_error",
+        "missing_input"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "unresolved": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Unresolved",
+      "type": "array"
+    },
+    "tools_ok": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Tools Ok",
+      "type": "array"
+    },
+    "tools_failed": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Tools Failed",
+      "type": "array"
+    }
+  },
+  "required": [
+    "agent",
+    "order_id",
+    "summary"
+  ],
+  "title": "Finding",
+  "type": "object"
+}

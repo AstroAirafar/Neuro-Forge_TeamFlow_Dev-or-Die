@@ -1,0 +1,122 @@
+{
+  "description": "Final answer of the order analyst: facts about the order, its payment and its stock.",
+  "properties": {
+    "summary": {
+      "description": "One or two sentences on what the order, payment and stock show.",
+      "title": "Summary",
+      "type": "string"
+    },
+    "status": {
+      "description": "ok; conflict; tool_error if a tool failed; missing_input if a record or input is missing.",
+      "enum": [
+        "ok",
+        "conflict",
+        "tool_error",
+        "missing_input"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "order_status": {
+      "description": "Order status exactly as get_order returns it, or 'unknown'.",
+      "title": "Order Status",
+      "type": "string"
+    },
+    "category": {
+      "description": "Item category from get_order, or 'unknown'.",
+      "title": "Category",
+      "type": "string"
+    },
+    "sku": {
+      "description": "Item SKU from get_order, or 'unknown'.",
+      "title": "Sku",
+      "type": "string"
+    },
+    "item_name": {
+      "description": "Item name from get_order, or 'unknown'.",
+      "title": "Item Name",
+      "type": "string"
+    },
+    "item_price": {
+      "description": "Item price in USD from get_order (0 if unknown).",
+      "title": "Item Price",
+      "type": "number"
+    },
+    "order_total": {
+      "description": "Order total in USD from get_order (0 if unknown).",
+      "title": "Order Total",
+      "type": "number"
+    },
+    "payment_found": {
+      "description": "True only if get_payment_record returned a record.",
+      "title": "Payment Found",
+      "type": "boolean"
+    },
+    "charged_total": {
+      "default": 0.0,
+      "description": "total_charged from get_payment_record.",
+      "title": "Charged Total",
+      "type": "number"
+    },
+    "refunded_total": {
+      "default": 0.0,
+      "description": "total_refunded from get_payment_record.",
+      "title": "Refunded Total",
+      "type": "number"
+    },
+    "net_paid": {
+      "default": 0.0,
+      "description": "net_paid from get_payment_record.",
+      "title": "Net Paid",
+      "type": "number"
+    },
+    "duplicate_charge_amount": {
+      "default": 0.0,
+      "description": "Sum of extra identical captured charges; 0 if there is no duplicate.",
+      "title": "Duplicate Charge Amount",
+      "type": "number"
+    },
+    "units_in_stock": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "From check_inventory; null if not checked or the tool failed.",
+      "title": "Units In Stock"
+    },
+    "conflicts": {
+      "description": "Disagreements between sources, with both values.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Conflicts",
+      "type": "array"
+    },
+    "unresolved": {
+      "description": "Anything missing or failed, one item per line.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Unresolved",
+      "type": "array"
+    }
+  },
+  "required": [
+    "summary",
+    "status",
+    "order_status",
+    "category",
+    "sku",
+    "item_name",
+    "item_price",
+    "order_total",
+    "payment_found"
+  ],
+  "title": "OrderReport",
+  "type": "object"
+}

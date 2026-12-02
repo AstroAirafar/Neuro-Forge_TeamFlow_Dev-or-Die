@@ -1,0 +1,162 @@
+{
+  "description": "Final answer of the policy checker: which return rule applies to these facts.",
+  "properties": {
+    "summary": {
+      "description": "One or two sentences naming the rule and why it applies.",
+      "title": "Summary",
+      "type": "string"
+    },
+    "status": {
+      "description": "ok; tool_error if the policy lookup failed; missing_input if facts you need are missing.",
+      "enum": [
+        "ok",
+        "conflict",
+        "tool_error",
+        "missing_input"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "issue_type": {
+      "description": "Type of the customer's complaint.",
+      "enum": [
+        "damaged",
+        "wrong_item",
+        "return_request",
+        "not_received",
+        "duplicate_charge",
+        "cancelled",
+        "refund_status",
+        "other"
+      ],
+      "title": "Issue Type",
+      "type": "string"
+    },
+    "rule_applied": {
+      "description": "The policy rule that applies, not_needed for payment-only issues, not_evaluated if facts are missing.",
+      "enum": [
+        "damaged_or_wrong_item",
+        "outside_return_window",
+        "high_value_review",
+        "change_of_mind_return",
+        "no_change_of_mind_returns",
+        "delivered_but_not_received",
+        "stuck_in_transit",
+        "in_transit_not_late",
+        "not_needed",
+        "not_evaluated"
+      ],
+      "title": "Rule Applied",
+      "type": "string"
+    },
+    "return_window_days": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "From get_return_policy.",
+      "title": "Return Window Days"
+    },
+    "within_window": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "days_since_delivery <= return_window_days; null if unknown.",
+      "title": "Within Window"
+    },
+    "high_value_limit": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "From get_return_policy.",
+      "title": "High Value Limit"
+    },
+    "exceeds_high_value_limit": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "item_price > high_value_limit; null if unknown.",
+      "title": "Exceeds High Value Limit"
+    },
+    "change_of_mind_returns": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "From get_return_policy.",
+      "title": "Change Of Mind Returns"
+    },
+    "stuck_in_transit_days": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "From the policy's global rules.",
+      "title": "Stuck In Transit Days"
+    },
+    "allowed_decisions": {
+      "description": "Decisions the rule allows.",
+      "items": {
+        "enum": [
+          "refund",
+          "replacement",
+          "reship",
+          "deny",
+          "escalate_to_human"
+        ],
+        "type": "string"
+      },
+      "title": "Allowed Decisions",
+      "type": "array"
+    },
+    "unresolved": {
+      "description": "Anything missing, one item per line.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Unresolved",
+      "type": "array"
+    }
+  },
+  "required": [
+    "summary",
+    "status",
+    "issue_type",
+    "rule_applied"
+  ],
+  "title": "PolicyReport",
+  "type": "object"
+}
