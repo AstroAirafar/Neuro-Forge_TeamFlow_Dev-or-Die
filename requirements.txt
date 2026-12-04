@@ -4,6 +4,7 @@ langchain==1.5.2
 langchain-core==1.8.5
 langchain-google-genai==4.5.3
 langchain-groq==1.2.1
+langchain-mistralai==1.2.0
 pydantic==2.14.4
 python-dotenv==1.2.4
 langsmith==0.16.2
@@ -12,3 +13,4 @@ altair==6.3.0
 pandas==3.1.1
 matplotlib==3.11.2
 pytest==9.2.0
+requests==2.34.2

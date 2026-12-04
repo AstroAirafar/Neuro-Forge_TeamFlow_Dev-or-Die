@@ -20,6 +20,8 @@ macOS/Linux: `source .venv/bin/activate` and `cp .env.example .env`.
 
 For Vertex AI, set `GOOGLE_GENAI_USE_VERTEXAI=true`, `GOOGLE_CLOUD_PROJECT` and (optionally) `GOOGLE_CLOUD_LOCATION` in `.env`, then configure Google Application Default Credentials on your machine. Alternatively, set `GOOGLE_API_KEY` for the Gemini Developer API. TeamFlow does not configure credentials or change billing settings.
 
+Set `GROQ_API_KEY` or `MISTRAL_API_KEY` for those providers. Use `--llm groq` or `--llm mistral` to select one. `GROQ_MODEL` and `MISTRAL_MODEL` override their default model IDs. See the [Cloud Run candidate runbook](docs/cloud_run_candidate.md) for Secret Manager and rollout steps.
+
 **No Gemini credentials?** Everything still runs. `--llm auto` (the default) uses Gemini when Vertex AI or a Google API key is configured and otherwise falls back to the **offline scripted model**. That model is a stand-in that follows the written rules, not a real LLM, so use it for development, tests and as a demo fallback, never for the submitted numbers.
 
 ## Run one case
@@ -33,7 +35,7 @@ python run.py --mode single --order O1013 --issue "My scarf arrived with a hole 
 python run.py --mode hybrid --case C01 --llm groq    &:: backup provider
 ```
 
-Modes: `single`, `sequential`, `parallel`, `hybrid`, `all`. Add `--no-verifier` to remove the verifier (ablation).
+Hybrid is the default. The CLI and Streamlit also offer Auto, which routes payment cases without injected faults to Single and sends other cases to Hybrid. Use `--mode all` to compare the four architectures. Add `--no-verifier` to remove the verifier (ablation).
 
 ## Benchmark and report
 
@@ -55,7 +57,9 @@ python report.py --tag offline-clean --also offline-slips
 ```
 
 Each run appends one row to `results/runs.csv` and writes a JSON trace to `results/traces/`. To share the live run across four free keys, each member can run a slice with the same tag, for example `--modes hybrid`, then merge the CSV rows.
-Estimated token costs use `PRICE_INPUT_PER_1M_USD` and `PRICE_OUTPUT_PER_1M_USD` from `.env`/`config.py`; the defaults match Vertex AI Gemini 3.5 Flash at the default `us-central1` location. Update them for another model, provider or endpoint before reporting live cost.
+Vertex AI Gemini 3.5 Flash uses the [Google Cloud online rates](https://cloud.google.com/model-garden/pricing) for its global or regional endpoint. `PRICE_INPUT_PER_1M_USD` and `PRICE_OUTPUT_PER_1M_USD` override that model's input and output rates. For any live model, `TEAMFLOW_TOKEN_PRICES` accepts a JSON object keyed by provider and exact model, such as `mistral/mistral-small-latest` or `groq/openai/gpt-oss-120b`. Vertex keys include the endpoint, such as `vertexai/gemini-3.5-flash@global`. Give each key an array of input and output USD rates per million tokens, with an optional third rate for cached input. Otherwise cached input uses the standard input rate.
+
+Missing live pricing or incomplete token usage gives an unknown cost (`null` in JSON and a blank CSV field). Offline cost is $0. Offline token counts are estimates. `wall_s` is measured elapsed time and `latency_s` normalizes it by the configured time scale for accelerated offline runs.
 
 ## Demo UI
 

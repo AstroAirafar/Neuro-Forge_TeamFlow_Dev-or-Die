@@ -13,11 +13,8 @@ import pandas as pd
 import streamlit as st
 
 import config as cfg
-
-
-from rules import select_workflow_mode
-
-from llm import gemini_configured, mistral_configured, resolve_llm
+from llm import gemini_configured, groq_configured, mistral_configured, resolve_llm
+from metrics import exception_label
 from run import run_case
 from tools import db, load_cases
 
@@ -45,7 +42,10 @@ def timeline(trace: dict) -> alt.Chart | None:
     for e in trace.get("events", []):
         if e.get("kind") not in KIND_COLORS:
             continue
-        label = e["name"] if e["kind"] != "llm" else f"LLM call ({e.get('input_tokens', 0):,} in / {e.get('output_tokens', 0):,} out)"
+        label = e["name"]
+        if e["kind"] == "llm":
+            tokens_in, tokens_out = e.get("input_tokens"), e.get("output_tokens")
+            label = "LLM call (usage unavailable)" if None in (tokens_in, tokens_out) else f"LLM call ({tokens_in:,} in / {tokens_out:,} out)"
         if e["kind"] == "tool":
             label += f" - {'ok' if e.get('ok') else 'FAILED'} after {e.get('attempts')} attempt(s)"
         rows.append({"agent": e["agent"], "kind": e["kind"], "start": e["t0"] * factor, "end": max(e["t1"], e["t0"] + 0.005) * factor, "what": label})
@@ -63,15 +63,15 @@ def timeline(trace: dict) -> alt.Chart | None:
 
 def show_run(out: dict) -> None:
     rec, m, g = out["recommendation"], out["metrics"], out["grade"]
-    mode_badge = f"Mode used: **{out['mode']}**" + (" *(auto-selected)*" if st.session_state.get("mode_choice") == "auto" else "")
-    st.info(mode_badge)
-    
+    auto_selected = " *(auto-selected)*" if out.get("requested_mode") == "auto" else ""
+    st.info(f"Mode used: **{out['mode']}**{auto_selected}")
+
     cols = st.columns(7)
     cols[0].metric("Decision", rec["decision"].replace("_", " "))
     cols[1].metric("Expected", g["expected_decision"].replace("_", " ") if g else "n/a")
-    cols[2].metric("Latency", f"{m['latency_s']:.2f} s")
-    cols[3].metric("Tokens", f"{m['total_tokens']:,}")
-    cols[4].metric("Est. cost", f"${m['est_cost_usd']:.5f}")
+    cols[2].metric("Latency", f"{m['latency_s']:.2f} s", help=f"Elapsed wall time: {m['wall_s']:.2f} s. Offline latency is scaled to full speed.")
+    cols[3].metric("Tokens", f"{m['total_tokens']:,}" + (" (partial)" if m.get("llm_calls_without_usage") else ""))
+    cols[4].metric("Est. cost", "Unknown" if m["est_cost_usd"] is None else f"${m['est_cost_usd']:.8f}")
     cols[5].metric("LLM calls", m["llm_calls"])
     cols[6].metric("Tool calls", f"{m['tool_calls']} ({m['tool_attempts']} attempts)")
     if g:
@@ -115,7 +115,7 @@ def show_run(out: dict) -> None:
                                    for c in out["supporting_tool_outputs"]]), hide_index=True, width="stretch")
     with st.expander("Final JSON output"):
         st.json({k: out[k] for k in ("case_id", "mode", "llm", "recommendation", "unresolved_conditions", "metrics", "grade")})
-    st.download_button("Download the full JSON output", json.dumps(out, indent=2, default=str), file_name=f"{out['run_id']}.json",
+    st.download_button("Download the full JSON output", json.dumps(trace | out, indent=2, default=str), file_name=f"{out['run_id']}.json",
                        key=f"dl-{out['run_id']}")
 
 
@@ -150,17 +150,21 @@ st.sidebar.caption("When one agent is not enough · PS4")
 llm_choice = st.sidebar.selectbox("LLM", ["auto", "offline", "gemini", "groq", "mistral"],
                                   help="auto = Gemini when Vertex AI or a Google API key is configured, offline otherwise")
 llm_name = resolve_llm(llm_choice)
+provider_warning = None
 if llm_name == "offline":
     st.sidebar.info("Offline scripted model: not a real LLM. It follows the written rules, so it shows the wiring and costs.")
     st.sidebar.caption("To use live Gemini, configure GOOGLE_API_KEY or Vertex AI project settings and local Application Default Credentials.")
 elif llm_name == "gemini" and not gemini_configured():
-    st.sidebar.warning("Gemini is selected, but credentials are missing. Configure GOOGLE_API_KEY or Vertex AI with GOOGLE_CLOUD_PROJECT and local Application Default Credentials. Live runs are disabled.")
-
+    provider_warning = "Configure GOOGLE_API_KEY or Vertex AI with GOOGLE_CLOUD_PROJECT and Application Default Credentials."
+elif llm_name == "groq" and not groq_configured():
+    provider_warning = "Set GROQ_API_KEY to enable Groq runs."
 elif llm_name == "mistral" and not mistral_configured():
-    st.sidebar.warning("Mistral is selected, but MISTRAL_API_KEY is missing. Set MISTRAL_API_KEY in your environment to enable live runs.")
+    provider_warning = "Set MISTRAL_API_KEY to enable Mistral runs."
+if provider_warning:
+    st.sidebar.warning(provider_warning)
 mode_choice = st.sidebar.radio(
     "Mode",
-    ["auto", "hybrid", "sequential", "parallel", "single", "all four"], key="mode_choice",
+    ["hybrid", "sequential", "parallel", "single", "all four", "auto"], key="mode_choice",
     help="auto: pick workflow automatically from the case.\n\n" + "\n\n".join(f"{k}: {v}" for k, v in MODE_HELP.items()),
 )
 cases = all_cases()
@@ -178,8 +182,7 @@ with st.sidebar.expander("Options"):
     inject = st.toggle("Inject a model mistake in the first draft (offline)", value=False, disabled=llm_name != "offline")
     slip = st.slider("Model slip rate (offline)", 0.0, 1.0, 0.0, 0.05, disabled=llm_name != "offline" or inject)
     scale = st.slider("Time scale (offline; 1 = real time)", 0.1, 1.0, 1.0, 0.05, disabled=llm_name != "offline")
-run_clicked = st.sidebar.button("Run", type="primary", width="stretch",
-                                disabled=llm_name == "gemini" and not gemini_configured() or (llm_name == "mistral" and not mistral_configured()))
+run_clicked = st.sidebar.button("Run", type="primary", width="stretch", disabled=bool(provider_warning))
 
 tab_run, tab_arch, tab_bench = st.tabs(["Run a case", "Architecture", "Benchmark"])
 
@@ -189,17 +192,15 @@ with tab_run:
         st.caption(f"Order {case['order_id']} · as of {case['as_of']} · what makes it hard: {case['what_makes_it_hard']}"
                    + (f" · injected fault: {', '.join(f['tool'] + ' ' + f['type'] for f in case['faults'])}" if case["faults"] else ""))
     if run_clicked:
-        if mode_choice == "all four":
-            modes = list(cfg.MODES)
-        elif mode_choice == "auto":
-            modes = [select_workflow_mode(case)]
-        else:
-            modes = [mode_choice]
+        modes = list(cfg.MODES) if mode_choice == "all four" else [mode_choice]
         outs = []
         with st.spinner(f"Running {', '.join(modes)} with {llm_name}..."):
-            for mode in modes:
-                outs.append(run_case(case, mode, llm_name, slip_rate=slip, slip_mode="first" if inject else "random",
-                                     time_scale=scale, with_verifier=verifier_on))
+            try:
+                for mode in modes:
+                    outs.append(run_case(case, mode, llm_name, slip_rate=slip, slip_mode="first" if inject else "random",
+                                         time_scale=scale, with_verifier=verifier_on))
+            except Exception as exc:
+                st.error(f"Could not complete the run with {llm_name} ({exception_label(exc)}). Check the provider and local configuration.")
         st.session_state["outs"] = outs
     outs = st.session_state.get("outs")
     if not outs:

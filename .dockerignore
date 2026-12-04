@@ -4,6 +4,7 @@ venv
 .env
 .env.*
 !.env.example
+env
 **/__pycache__
 .pytest_cache
 .vscode

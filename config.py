@@ -21,8 +21,8 @@ RUNS_CSV = RESULTS_DIR / "runs.csv"
 # --------------------------------------------------------------------------
 # LLM
 # --------------------------------------------------------------------------
-# "auto" = Gemini when GOOGLE_API_KEY (or GEMINI_API_KEY) is set, offline otherwise.
-DEFAULT_LLM = os.getenv("TEAMFLOW_LLM", "auto")  # auto | gemini | groq | offline
+# "auto" = Gemini when Vertex AI or a Gemini Developer API key is configured.
+DEFAULT_LLM = os.getenv("TEAMFLOW_LLM", "auto")  # auto | gemini | groq | mistral | offline
 
 # Model IDs change often: copy the exact current ID from Google AI Studio.
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
@@ -35,7 +35,7 @@ MISTRAL_MODEL = os.getenv("MISTRAL_MODEL", "mistral-small-latest")
 # Temperature 0 for repeatable runs. Some newer Gemini models (3.6 Flash, 3.5 Flash-Lite,
 # 4.x) no longer accept sampling parameters; the LangChain client drops it for them.
 TEMPERATURE = 0.0
-LLM_MAX_RETRIES = 4  # client-side retries with backoff for HTTP 429 / 5xx
+LLM_MAX_RETRIES = 4  # provider client retry setting; eligible errors depend on the SDK
 
 # --------------------------------------------------------------------------
 # Agents and orchestration
@@ -72,12 +72,9 @@ OFFLINE_PER_OUTPUT_TOKEN_S = 0.006
 TIME_SCALE = float(os.getenv("TEAMFLOW_TIME_SCALE", "1.0"))
 
 # --------------------------------------------------------------------------
-# Cost estimates in USD per 1M tokens. Defaults are Vertex AI Gemini 3.5 Flash
-# non-global endpoint rates (the default us-central1 location), checked 2026-11-30.
-# Override these for another model, provider or endpoint before reporting costs.
+# Standard online Vertex AI Gemini 3.5 Flash rates, USD per 1M tokens.
 # Source: https://cloud.google.com/model-garden/pricing
 # --------------------------------------------------------------------------
-PRICE_INPUT_PER_1M_USD = float(os.getenv("PRICE_INPUT_PER_1M_USD", "1.65"))
-PRICE_OUTPUT_PER_1M_USD = float(os.getenv("PRICE_OUTPUT_PER_1M_USD", "9.90"))
+VERTEX_FLASH_RATES = {"global": (1.50, 9.00, 0.15), "regional": (1.65, 9.90, 0.165)}
 
 MODES = ("single", "sequential", "parallel", "hybrid")

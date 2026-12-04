@@ -16,9 +16,10 @@ import argparse
 import csv
 import sys
 import time
+from statistics import median
 
 import config as cfg
-from llm import resolve_llm
+from llm import model_label, resolve_llm
 from run import run_case
 from tools import get_case, load_cases
 
@@ -59,13 +60,14 @@ def append_row(path, row: dict) -> None:
         writer.writerow(row)
 
 
-def done_keys(path, tag: str, verifier_on: bool) -> set:
+def done_keys(path, tag: str, verifier_on: bool, provider: str, model: str) -> set:
     """Runs of this tag that already finished cleanly (for --resume)."""
     if not path.exists():
         return set()
     with open(path, encoding="utf-8") as f:
         return {(r["case_id"], r["mode"], int(r["repeat"])) for r in csv.DictReader(f)
-                if r["tag"] == tag and r["agent_errors"] in ("0", "") and not r["crash"]
+                if r["tag"] == tag and r["llm"] == provider and r["model"] == model
+                and r["agent_errors"] in ("0", "") and not r["crash"]
                 and (r["mode"] == "single" or (r["verifier"] == "True") == verifier_on)}
 
 
@@ -78,8 +80,8 @@ def print_summary(rows: list[dict]) -> None:
         rs = [r for r in rows if r["mode"] == mode]
         if not rs:
             continue
-        lat = sorted(r["latency_s"] for r in rs)
-        print(f"{mode:<12}{len(rs):>6}{100 * sum(bool(r['success']) for r in rs) / len(rs):>10.1f}{lat[len(lat) // 2]:>14.2f}"
+        lat = median(r["latency_s"] for r in rs)
+        print(f"{mode:<12}{len(rs):>6}{100 * sum(bool(r['success']) for r in rs) / len(rs):>10.1f}{lat:>14.2f}"
               f"{sum(r['total_tokens'] for r in rs) / len(rs):>12,.0f}{sum(r['llm_calls'] for r in rs) / len(rs):>9.1f}"
               f"{sum(r['tool_calls'] for r in rs) / len(rs):>11.1f}{sum(r['verifier_rejections'] for r in rs):>12}")
 
@@ -88,7 +90,7 @@ def main(argv=None) -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser(description="Benchmark the four TeamFlow modes.")
-    p.add_argument("--llm", default=None, help="auto (default), gemini, groq or offline")
+    p.add_argument("--llm", default=None, help="auto (default), gemini, groq, mistral or offline")
     p.add_argument("--modes", default=",".join(cfg.MODES))
     p.add_argument("--cases", default="all", help="'all' or a comma list such as C01,C08")
     p.add_argument("--repeats", type=int, default=3)
@@ -110,8 +112,10 @@ def main(argv=None) -> None:
     scale = args.time_scale if args.time_scale is not None else (0.25 if llm == "offline" else 1.0)
     cases = load_cases() if args.cases == "all" else [get_case(c.strip()) for c in args.cases.split(",")]
     modes = [m.strip() for m in args.modes.split(",")]
+    if any(mode not in cfg.MODES for mode in modes):
+        p.error(f"--modes accepts {', '.join(cfg.MODES)}")
     tag = args.tag or (llm + (f"-slips{int(args.slip_rate * 100)}" if args.slip_rate else ""))
-    skip = done_keys(csv_path, tag, not args.no_verifier) if args.resume else set()
+    skip = done_keys(csv_path, tag, not args.no_verifier, llm, model_label(llm)) if args.resume else set()
     plan = [(r, c, m) for r in range(1, args.repeats + 1) for c in cases for m in modes if (c["case_id"], m, r) not in skip]
 
     print(f"[TeamFlow] tag={tag} llm={llm} runs={len(plan)} (skipping {len(skip)} done) time_scale={scale} -> {csv_path}")

@@ -1,4 +1,4 @@
-"""Pick the chat model for a run: Gemini (main), Groq (backup) or the offline scripted model.
+"""Pick the chat model for a run: Gemini, Groq, Mistral or the offline scripted model.
 
 Every agent in a run shares the same model object, so all modes are compared
 on the same model with the same settings. Gemini can use Vertex AI with
@@ -25,45 +25,33 @@ def resolve_llm(name: str | None = None) -> str:
     """'auto' becomes Gemini when Vertex AI or a Google API key is configured."""
     name = (name or cfg.DEFAULT_LLM).lower()
     if name == "auto":
-        has_vertex_config = _vertex_ai_enabled()
-        has_api_key = bool(os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY"))
-        return "gemini" if has_vertex_config or has_api_key else "offline"
+        return "gemini" if gemini_configured() else "offline"
     if name not in ("gemini", "mistral", "groq", "offline"):
         raise ValueError(f"unknown LLM '{name}': use auto, gemini, groq, mistral or offline")
     return name
+
+
+def _gemini_api_key() -> str:
+    return os.getenv("GOOGLE_API_KEY", "").strip() or os.getenv("GEMINI_API_KEY", "").strip()
+
+
+def vertex_location() -> str:
+    return os.getenv("GOOGLE_CLOUD_LOCATION", "").strip() or "us-central1"
 
 
 def gemini_configured() -> bool:
     """Whether Vertex project settings or a Gemini API key are configured."""
     if _vertex_ai_enabled():
         return bool(os.getenv("GOOGLE_CLOUD_PROJECT", "").strip())
-    return bool(os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY"))
+    return bool(_gemini_api_key())
 
 
-import os
-import requests
+def groq_configured() -> bool:
+    return bool(os.getenv("GROQ_API_KEY", "").strip())
+
 
 def mistral_configured() -> bool:
     return bool(os.getenv("MISTRAL_API_KEY", "").strip())
-
-def call_mistral(messages: list[dict], model: str = "mistral-small-latest", temperature: float = 0.0) -> dict:
-    api_key = os.getenv("MISTRAL_API_KEY", "").strip()
-    resp = requests.post(
-        "https://api.mistral.ai/v1/chat/completions",
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        },
-        json={
-            "model": model,
-            "messages": messages,
-            "temperature": temperature,
-        },
-        timeout=60,
-    )
-    resp.raise_for_status()
-    return resp.json()
-
 
 def model_label(name: str) -> str:
     if name == "gemini" and _vertex_ai_enabled():
@@ -71,7 +59,7 @@ def model_label(name: str) -> str:
     return {
         "gemini": cfg.GEMINI_MODEL,
         "groq": cfg.GROQ_MODEL,
-        "mistral": getattr(cfg, "MISTRAL_MODEL", "mistral-small-latest"),
+        "mistral": cfg.MISTRAL_MODEL,
         "offline": "teamflow-offline",
     }[name]
 
@@ -97,10 +85,10 @@ def get_model(name: str, *, slip_rate: float = 0.0, slip_mode: str = "random", s
             kwargs.update({
                 "vertexai": True,
                 "project": project,
-                "location": os.getenv("GOOGLE_CLOUD_LOCATION", "us-central1").strip() or "us-central1",
+                "location": vertex_location(),
             })
         else:
-            key = os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")
+            key = _gemini_api_key()
             if not key:
                 raise RuntimeError(
                     "Gemini credentials are not configured. Set GOOGLE_API_KEY, or configure "
@@ -114,9 +102,12 @@ def get_model(name: str, *, slip_rate: float = 0.0, slip_mode: str = "random", s
     if name == "groq":
         from langchain_groq import ChatGroq
 
-        if not os.getenv("GROQ_API_KEY"):
+        api_key = os.getenv("GROQ_API_KEY", "").strip()
+        if not api_key:
             raise RuntimeError("GROQ_API_KEY is not set. Put it in .env or run with --llm offline.")
-        return ChatGroq(model=cfg.GROQ_MODEL, temperature=cfg.TEMPERATURE, max_retries=cfg.LLM_MAX_RETRIES)
+        return ChatGroq(model=cfg.GROQ_MODEL, api_key=api_key, temperature=cfg.TEMPERATURE,
+                        max_retries=cfg.LLM_MAX_RETRIES)
+
     if name == "mistral":
         from langchain_mistralai import ChatMistralAI
 
@@ -124,7 +115,7 @@ def get_model(name: str, *, slip_rate: float = 0.0, slip_mode: str = "random", s
         if not api_key:
             raise RuntimeError("MISTRAL_API_KEY is not set. Put it in .env or environment.")
         return ChatMistralAI(
-            model=getattr(cfg, "MISTRAL_MODEL", "mistral-small-latest"),
+            model=cfg.MISTRAL_MODEL,
             api_key=api_key,
             temperature=cfg.TEMPERATURE,
             max_retries=cfg.LLM_MAX_RETRIES,

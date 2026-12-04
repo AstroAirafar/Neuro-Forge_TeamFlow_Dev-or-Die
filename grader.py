@@ -48,5 +48,9 @@ def grade(case: dict, output: dict) -> dict | None:
         reasons.append(f"refund amount {rec.get('refund_amount')} != expected {want_amount}")
     if not checks["order_id_ok"]:
         reasons.append("wrong order_id")
-    return {"success": all(checks.values()), **checks, "expected_decision": expected["decision"],
+    if not checks["not_executed"]:
+        reasons.append("recommendation was marked executed")
+    if output.get("crash"):
+        reasons.append("workflow crashed")
+    return {"success": all(checks.values()) and not output.get("crash"), **checks, "expected_decision": expected["decision"],
             "fault_case": bool(case.get("faults")), "failure_reasons": reasons}

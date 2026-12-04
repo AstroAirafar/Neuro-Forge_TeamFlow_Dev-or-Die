@@ -24,7 +24,8 @@ from agents import RunContext
 from grader import grade
 from graphs import build_graph
 from llm import get_model, model_label, resolve_llm
-from metrics import RunRecorder
+from metrics import RunRecorder, exception_label
+from rules import select_workflow_mode
 from single_agent import run_single
 from state import initial_state
 from tools import ToolEnv, get_case, load_cases
@@ -34,6 +35,11 @@ def run_case(case: dict, mode: str = "hybrid", llm: str | None = None, *, slip_r
              time_scale: float | None = None, with_verifier: bool = True, repeat: int = 1, tag: str = "",
              save_trace: bool = True) -> dict:
     """Run one case in one mode and return the final JSON output (recommendation + evidence + metrics + grade)."""
+    requested_mode = mode
+    if mode == "auto":
+        mode = select_workflow_mode(case)
+    elif mode not in cfg.MODES:
+        raise ValueError(f"Unknown workflow mode {mode!r}")
     llm_name = resolve_llm(llm)
     scale = cfg.TIME_SCALE if time_scale is None else time_scale
     if llm_name != "offline":
@@ -59,7 +65,7 @@ def run_case(case: dict, mode: str = "hybrid", llm: str | None = None, *, slip_r
     except Exception as exc:  # a crash must not stop a benchmark: record it as an escalation
         from agents import fallback_recommendation
 
-        crash = f"{type(exc).__name__}: {exc}"[:500]
+        crash = exception_label(exc)
         final = {"recommendation": fallback_recommendation(case, crash, mode, 1), "findings": [], "conflicts": [], "history": []}
     wall = time.perf_counter() - t0
 
@@ -88,6 +94,8 @@ def run_case(case: dict, mode: str = "hybrid", llm: str | None = None, *, slip_r
         "crash": crash,
     }
     output["grade"] = grade(case, output)
+    if requested_mode == "auto":
+        output["requested_mode"] = requested_mode
     output["metrics"]["verifier_catch"] = bool(output["metrics"]["verifier_rejections"] and output["grade"] and output["grade"]["success"])
     if save_trace:
         cfg.TRACES_DIR.mkdir(parents=True, exist_ok=True)
@@ -129,9 +137,10 @@ def print_run(out: dict) -> None:
         print(f"Tool {c['tool']} ({c['agent']}): {'ok' if c['ok'] else 'FAILED'} after {c['attempts']} attempt(s)")
     if out.get("crash"):
         print(f"CRASH (recorded as escalation): {out['crash']}")
-    print(f"Metrics: latency {m['latency_s']:.2f}s | LLM calls {m['llm_calls']} | tokens {m['total_tokens']:,} "
+    cost = "unknown" if m["est_cost_usd"] is None else f"${m['est_cost_usd']:.8f}"
+    print(f"Metrics: latency {m['latency_s']:.2f}s | LLM calls {m['llm_calls']} | recorded tokens {m['total_tokens']:,} "
           f"(in {m['input_tokens']:,} / out {m['output_tokens']:,}, hand-off {m['handoff_tokens']:,}) | tool calls {m['tool_calls']} "
-          f"(attempts {m['tool_attempts']}) | est. cost ${m['est_cost_usd']:.5f}")
+          f"(attempts {m['tool_attempts']}) | est. cost {cost}")
     if out.get("trace_file"):
         print(f"Trace: {out['trace_file']}")
 
@@ -150,9 +159,9 @@ def main(argv=None) -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser(description="Run TeamFlow on one order-exception case.")
-    p.add_argument("--mode", default="hybrid", choices=list(cfg.MODES) + ["all"])
+    p.add_argument("--mode", default="hybrid", choices=list(cfg.MODES) + ["auto", "all"])
     p.add_argument("--case", default="C01", help="case ID from data/test_cases.json, or 'all'")
-    p.add_argument("--llm", default=None, help="auto (default), gemini, groq or offline")
+    p.add_argument("--llm", default=None, help="auto (default), gemini, groq, mistral or offline")
     p.add_argument("--order", help="custom case: an order ID from data/orders.json")
     p.add_argument("--issue", help="custom case: the customer's message")
     p.add_argument("--as-of", default="2026-11-20", help="custom case: 'today' for day counts")

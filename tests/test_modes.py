@@ -117,3 +117,25 @@ def test_custom_case_without_expected_answer():
     case = {"case_id": "CUSTOM", "order_id": "O1013", "as_of": "2026-11-20", "issue": "My wool scarf arrived damaged.", "faults": []}
     out = run_case(case, "hybrid", "offline", time_scale=0, save_trace=False)
     assert out["grade"] is None and out["recommendation"]["decision"] == "replacement"
+
+
+@pytest.mark.parametrize(("case_id", "mode"), [
+    ("C06", "single"), ("C11", "single"), ("C01", "hybrid"), ("C08", "hybrid"), ("C09", "hybrid"),
+])
+def test_auto_routes_dataset_cases(case_id, mode):
+    out = run(case_id, "auto")
+    assert out["requested_mode"] == "auto" and out["mode"] == mode
+    assert out["grade"]["success"] and out["verifier"] == (mode == "hybrid")
+
+
+@pytest.mark.parametrize(("issue", "faults", "mode"), [
+    ("I was charged twice.", [], "single"),
+    ("I was charged twice.", [{"tool": "get_payment_record", "type": "timeout"}], "hybrid"),
+    ("My order arrived damaged.", [], "hybrid"),
+    ("Can you help?", [], "hybrid"),
+    (None, [], "hybrid"),
+])
+def test_auto_routes_custom_issues(issue, faults, mode):
+    from rules import select_workflow_mode
+
+    assert select_workflow_mode({"issue": issue, "faults": faults}) == mode

@@ -479,18 +479,7 @@ def critic_review(b: dict, rec: dict) -> tuple[bool, list[str]]:
 
 
 def select_workflow_mode(case: dict) -> str:
-    """Automatically choose a workflow mode based on the customer issue and case faults."""
-    issue_text = case.get("issue", "")
-    issue_type = classify_issue(issue_text)
-    faults = case.get("faults") or []
-
-    # Faults or conflicts need dependency-aware multi-agent checks and verification
-    if faults:
-        return "hybrid"
-
-    # Simple payment/order-status complaints can run efficiently with a single agent
-    if issue_type in PAYMENT_ISSUES:
+    """Use the single agent for payment cases without injected faults and Hybrid otherwise."""
+    if not case.get("faults") and classify_issue(case.get("issue") or "") in PAYMENT_ISSUES:
         return "single"
-
-    # Multi-fact or policy-dependent cases benefit from parallel lookups + dependency wait
     return "hybrid"

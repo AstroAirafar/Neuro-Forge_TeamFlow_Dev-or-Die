@@ -3,7 +3,10 @@
 .env
 .env.*
 !.env.example
+env
 .streamlit/secrets.toml
+*credentials*.json
+*service-account*.json
 
 # Python
 .venv/

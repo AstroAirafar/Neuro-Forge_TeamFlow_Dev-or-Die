@@ -21,7 +21,7 @@ from langchain_core.runnables.config import merge_configs
 import config as cfg
 import prompts
 import rules
-from metrics import AgentCallbacks, RunRecorder
+from metrics import AgentCallbacks, RunRecorder, exception_label
 from schemas import Decision, Finding, OrderReport, PolicyReport, Recommendation, ShippingReport, VerifierReport
 from tools import TOOL_NAMES, ToolEnv, make_tools
 
@@ -72,7 +72,8 @@ def build_input(case: dict, task: str, *, findings=None, conflicts=None, feedbac
 # ---------------------------------------------------------------------------
 # Running one agent, with one retry and a fallback
 # ---------------------------------------------------------------------------
-def run_agent(ctx: RunContext, agent_name: str, system_prompt: str, tool_names: list[str], schema, content: str, parent_config=None):
+def run_agent[Report](ctx: RunContext, agent_name: str, system_prompt: str, tool_names: list[str],
+                      schema: type[Report], content: str, parent_config=None) -> tuple[Report | None, str | None]:
     """Run a create_agent agent until it returns `schema`. Returns (report, None) or (None, error)."""
     last_error = None
     for attempt in range(1, cfg.AGENT_MAX_ATTEMPTS + 1):
@@ -88,14 +89,14 @@ def run_agent(ctx: RunContext, agent_name: str, system_prompt: str, tool_names: 
             })
             result = agent.invoke({"messages": [HumanMessage(content=content)]}, config=run_config)
             report = result.get("structured_response")
-            if report is None:
-                raise RuntimeError("the agent finished without a structured answer")
-            return report, None
+            if isinstance(report, schema):
+                return report, None
+            last_error = f"The agent finished without a valid {schema.__name__} report"
         except Exception as exc:  # LLM/API error, invalid JSON after re-asks, recursion limit...
-            last_error = f"{type(exc).__name__}: {exc}"[:300]
-            # print(f"[{agent_name} attempt {attempt}] ERROR: {type(exc).__name__}: {exc}")
-            now = ctx.recorder.now()
-            ctx.recorder.add_event(kind="error", agent=agent_name, name="agent_error", t0=now, t1=now, attempt=attempt, error=last_error)
+            last_error = exception_label(exc)
+        now = ctx.recorder.now()
+        ctx.recorder.add_event(kind="error", agent=agent_name, name="agent_error", t0=now, t1=now, attempt=attempt, error=last_error)
+    return None, last_error
 
 
 def make_finding(agent: str, ctx: RunContext, report, error: str | None) -> Finding:

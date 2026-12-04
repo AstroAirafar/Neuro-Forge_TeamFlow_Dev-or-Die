@@ -47,8 +47,10 @@ def load(csv_path: Path, tag: str) -> pd.DataFrame:
         sys.exit(f"No runs with tag '{tag}' in {csv_path}. Tags found: {tags}")
     for col in BOOL_COLS:
         df[col] = df[col].astype(str).str.lower().eq("true")
+    df["est_cost_usd"] = pd.to_numeric(df["est_cost_usd"], errors="coerce")
+    df.loc[df["llm"] == "offline", "est_cost_usd"] = 0.0  # older exports used Gemini rates for offline runs
     # A --resume rerun replaces an earlier failed run of the same key: keep the last one.
-    return df.drop_duplicates(subset=["case_id", "mode", "repeat", "verifier"], keep="last")
+    return df.drop_duplicates(subset=["llm", "model", "case_id", "mode", "repeat", "verifier"], keep="last")
 
 
 def summarize(df: pd.DataFrame) -> pd.DataFrame:
@@ -73,14 +75,16 @@ def summarize(df: pd.DataFrame) -> pd.DataFrame:
         # wrong AND not escalated: the answers a customer would actually receive wrongly
         "silent_wrong_answers": (~df["decision_ok"] & ~df["escalated"]).groupby(df["mode"]).sum(),
         "agent_errors": g["agent_errors"].sum(),
-        "avg_cost_usd": g["est_cost_usd"].mean(),
+        "avg_cost_usd": g["est_cost_usd"].mean().where(g["est_cost_usd"].count() == g.size()),
     })
     if "single" in set(df["mode"]):  # coordination overhead vs the single agent on the same case and repeat
-        base = df[df["mode"] == "single"][["case_id", "repeat", "total_tokens", "llm_calls"]]
+        keys = ["llm", "model", "case_id", "repeat"]
+        base = df[df["mode"] == "single"][keys + ["total_tokens", "llm_calls"]]
         for mode in s.index:
-            j = df[df["mode"] == mode].merge(base, on=["case_id", "repeat"], suffixes=("", "_single"))
-            s.loc[mode, "token_overhead_pct"] = ((j["total_tokens"] / j["total_tokens_single"]) - 1).mean() * 100
-            s.loc[mode, "llm_call_overhead_pct"] = ((j["llm_calls"] / j["llm_calls_single"]) - 1).mean() * 100
+            j = df[df["mode"] == mode].merge(base, on=keys, suffixes=("", "_single"))
+            for metric, column in (("total_tokens", "token_overhead_pct"), ("llm_calls", "llm_call_overhead_pct")):
+                baseline = j[f"{metric}_single"].replace(0, float("nan"))
+                s.loc[mode, column] = ((j[metric] / baseline) - 1).mean() * 100
     return s.reindex([m for m in cfg.MODES if m in s.index])
 
 
@@ -180,7 +184,7 @@ def results_table(s: pd.DataFrame) -> str:
     rows = [f"| {m} | {_pct(r.success_pct)} | {int(r.silent_wrong_answers)} of {int(r.runs)} | {r.median_latency_s:.2f} "
             f"| {r.avg_tokens:,.0f} | {r.avg_llm_calls:.1f} | {r.avg_tool_calls:.1f} | {_pct(r.recovery_pct)} "
             f"| {int(r.verifier_rejections)} / {int(r.verifier_catches)} | {_signed_pct(r.get('token_overhead_pct'))} "
-            f"| ${r.avg_cost_usd * 1000:.2f} |" for m, r in s.iterrows()]
+            f"| {'unknown' if pd.isna(r.avg_cost_usd) else f'${r.avg_cost_usd * 1000:.2f}'} |" for m, r in s.iterrows()]
     return "\n".join([head, *rows])
 
 
@@ -263,10 +267,10 @@ def verdict(s: pd.DataFrame) -> list[str]:
 def write_report(tag: str, df: pd.DataFrame, s: pd.DataFrame, charts: dict, also: list[tuple[str, pd.DataFrame, pd.DataFrame]], out_path: Path) -> None:
     cases = {c["case_id"]: c for c in load_cases()}
     modes = list(s.index)
-    llm, model = df["llm"].iloc[0], df["model"].iloc[0]
+    providers = ", ".join(f"{llm} ({model})" for llm, model in df[["llm", "model"]].drop_duplicates().itertuples(index=False, name=None))
     repeats = int(df["repeat"].max())
     rel = lambda p: Path("..") / p.relative_to(cfg.ROOT)  # noqa: E731  (paths relative to docs/)
-    offline = llm == "offline"
+    offline = df["llm"].eq("offline").all()
     slip = float(df["slip_rate"].max())
     md = [f"# TeamFlow benchmark report: `{tag}`", ""]
     if offline:
@@ -275,9 +279,9 @@ def write_report(tag: str, df: pd.DataFrame, s: pd.DataFrame, charts: dict, also
                "accurate a real LLM is. Configure Gemini credentials and obtain explicit approval before starting the full "
                "144-run live benchmark; see `PROJECT_STATUS.md` for the current gate." +
                (f" This run injects model slips at a rate of {slip:.0%}." if slip else ""), ""]
-    md += [f"Generated {date.today().isoformat()} from `results/runs.csv`: {len(df)} runs = {len(modes)} modes x "
-           f"{df['case_id'].nunique()} cases x {repeats} repeats, model `{model}`. Prices for the cost estimate: "
-           f"${cfg.PRICE_INPUT_PER_1M_USD:.2f} input and ${cfg.PRICE_OUTPUT_PER_1M_USD:.2f} output per 1M tokens (`config.py`).", ""]
+    md += [f"Generated {date.today().isoformat()} from {len(df)} runs across {len(modes)} modes and "
+           f"{df['case_id'].nunique()} cases (up to {repeats} repeats). Providers and models: {providers}. "
+           "Cost estimates come from the exported run rows. A mode's average cost is unknown if any of its runs lack an estimate.", ""]
 
     md += ["## 1. Problem and approach", "",
            "An online retailer receives order-exception cases (damaged or wrong items, late parcels, double charges, refunds). "
