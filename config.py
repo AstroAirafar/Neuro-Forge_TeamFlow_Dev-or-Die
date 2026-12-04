@@ -30,6 +30,8 @@ GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
 GEMINI_THINKING_LEVEL = os.getenv("GEMINI_THINKING_LEVEL", "low")
 GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
 
+MISTRAL_MODEL = os.getenv("MISTRAL_MODEL", "mistral-small-latest")
+
 # Temperature 0 for repeatable runs. Some newer Gemini models (3.6 Flash, 3.5 Flash-Lite,
 # 4.x) no longer accept sampling parameters; the LangChain client drops it for them.
 TEMPERATURE = 0.0

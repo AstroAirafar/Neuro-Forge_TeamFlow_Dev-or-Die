@@ -106,9 +106,23 @@ class AgentCallbacks(BaseCallbackHandler):
         input_tokens = output_tokens = 0
         for generations in response.generations:
             for gen in generations:
-                usage = getattr(getattr(gen, "message", None), "usage_metadata", None) or {}
-                input_tokens += int(usage.get("input_tokens", 0) or 0)
-                output_tokens += int(usage.get("output_tokens", 0) or 0)
+                msg = getattr(gen, "message", None)
+                usage = getattr(msg, "usage_metadata", None) or {}
+                in_tok = int(usage.get("input_tokens") or usage.get("prompt_tokens") or 0)
+                out_tok = int(usage.get("output_tokens") or usage.get("completion_tokens") or 0)
+
+                if not (in_tok or out_tok):
+                    meta = getattr(msg, "response_metadata", None) or {}
+                    meta_usage = meta.get("token_usage") or meta.get("usage") or {}
+                    in_tok = int(meta_usage.get("input_tokens") or meta_usage.get("prompt_tokens") or 0)
+                    out_tok = int(meta_usage.get("output_tokens") or meta_usage.get("completion_tokens") or 0)
+
+                input_tokens += in_tok
+                output_tokens += out_tok
+        if not (input_tokens or output_tokens) and getattr(response, "llm_output", None):
+            llm_usage = response.llm_output.get("token_usage") or response.llm_output.get("usage") or {}
+            input_tokens = int(llm_usage.get("input_tokens") or llm_usage.get("prompt_tokens") or 0)
+            output_tokens = int(llm_usage.get("output_tokens") or llm_usage.get("completion_tokens") or 0)
         self.recorder.add_llm_call(self.agent, input_tokens, output_tokens, t0, self.recorder.now())
 
     def on_llm_error(self, error, *, run_id, **kwargs):

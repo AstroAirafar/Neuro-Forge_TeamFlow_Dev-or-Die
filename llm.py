@@ -28,8 +28,8 @@ def resolve_llm(name: str | None = None) -> str:
         has_vertex_config = _vertex_ai_enabled()
         has_api_key = bool(os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY"))
         return "gemini" if has_vertex_config or has_api_key else "offline"
-    if name not in ("gemini", "groq", "offline"):
-        raise ValueError(f"unknown LLM '{name}': use auto, gemini, groq or offline")
+    if name not in ("gemini", "mistral", "groq", "offline"):
+        raise ValueError(f"unknown LLM '{name}': use auto, gemini, groq, mistral or offline")
     return name
 
 
@@ -40,10 +40,40 @@ def gemini_configured() -> bool:
     return bool(os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY"))
 
 
+import os
+import requests
+
+def mistral_configured() -> bool:
+    return bool(os.getenv("MISTRAL_API_KEY", "").strip())
+
+def call_mistral(messages: list[dict], model: str = "mistral-small-latest", temperature: float = 0.0) -> dict:
+    api_key = os.getenv("MISTRAL_API_KEY", "").strip()
+    resp = requests.post(
+        "https://api.mistral.ai/v1/chat/completions",
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        },
+        json={
+            "model": model,
+            "messages": messages,
+            "temperature": temperature,
+        },
+        timeout=60,
+    )
+    resp.raise_for_status()
+    return resp.json()
+
+
 def model_label(name: str) -> str:
     if name == "gemini" and _vertex_ai_enabled():
         return f"vertexai/{cfg.GEMINI_MODEL}"
-    return {"gemini": cfg.GEMINI_MODEL, "groq": cfg.GROQ_MODEL, "offline": "teamflow-offline"}[name]
+    return {
+        "gemini": cfg.GEMINI_MODEL,
+        "groq": cfg.GROQ_MODEL,
+        "mistral": getattr(cfg, "MISTRAL_MODEL", "mistral-small-latest"),
+        "offline": "teamflow-offline",
+    }[name]
 
 
 def get_model(name: str, *, slip_rate: float = 0.0, slip_mode: str = "random", seed: int = 0, time_scale: float = 1.0):
@@ -87,5 +117,17 @@ def get_model(name: str, *, slip_rate: float = 0.0, slip_mode: str = "random", s
         if not os.getenv("GROQ_API_KEY"):
             raise RuntimeError("GROQ_API_KEY is not set. Put it in .env or run with --llm offline.")
         return ChatGroq(model=cfg.GROQ_MODEL, temperature=cfg.TEMPERATURE, max_retries=cfg.LLM_MAX_RETRIES)
+    if name == "mistral":
+        from langchain_mistralai import ChatMistralAI
+
+        api_key = os.getenv("MISTRAL_API_KEY", "").strip()
+        if not api_key:
+            raise RuntimeError("MISTRAL_API_KEY is not set. Put it in .env or environment.")
+        return ChatMistralAI(
+            model=getattr(cfg, "MISTRAL_MODEL", "mistral-small-latest"),
+            api_key=api_key,
+            temperature=cfg.TEMPERATURE,
+            max_retries=cfg.LLM_MAX_RETRIES,
+        )
 
     raise ValueError(f"unknown LLM '{name}'")

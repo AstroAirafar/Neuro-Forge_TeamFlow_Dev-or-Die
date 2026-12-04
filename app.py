@@ -13,7 +13,11 @@ import pandas as pd
 import streamlit as st
 
 import config as cfg
-from llm import gemini_configured, resolve_llm
+
+
+from rules import select_workflow_mode
+
+from llm import gemini_configured, mistral_configured, resolve_llm
 from run import run_case
 from tools import db, load_cases
 
@@ -59,6 +63,9 @@ def timeline(trace: dict) -> alt.Chart | None:
 
 def show_run(out: dict) -> None:
     rec, m, g = out["recommendation"], out["metrics"], out["grade"]
+    mode_badge = f"Mode used: **{out['mode']}**" + (" *(auto-selected)*" if st.session_state.get("mode_choice") == "auto" else "")
+    st.info(mode_badge)
+    
     cols = st.columns(7)
     cols[0].metric("Decision", rec["decision"].replace("_", " "))
     cols[1].metric("Expected", g["expected_decision"].replace("_", " ") if g else "n/a")
@@ -140,7 +147,7 @@ def graph_dot(mode: str) -> str:
 # ---------------------------------------------------------------------------
 st.sidebar.title("TeamFlow")
 st.sidebar.caption("When one agent is not enough · PS4")
-llm_choice = st.sidebar.selectbox("LLM", ["auto", "offline", "gemini", "groq"],
+llm_choice = st.sidebar.selectbox("LLM", ["auto", "offline", "gemini", "groq", "mistral"],
                                   help="auto = Gemini when Vertex AI or a Google API key is configured, offline otherwise")
 llm_name = resolve_llm(llm_choice)
 if llm_name == "offline":
@@ -148,7 +155,14 @@ if llm_name == "offline":
     st.sidebar.caption("To use live Gemini, configure GOOGLE_API_KEY or Vertex AI project settings and local Application Default Credentials.")
 elif llm_name == "gemini" and not gemini_configured():
     st.sidebar.warning("Gemini is selected, but credentials are missing. Configure GOOGLE_API_KEY or Vertex AI with GOOGLE_CLOUD_PROJECT and local Application Default Credentials. Live runs are disabled.")
-mode_choice = st.sidebar.radio("Mode", ["hybrid", "sequential", "parallel", "single", "all four"], help="\n\n".join(f"{k}: {v}" for k, v in MODE_HELP.items()))
+
+elif llm_name == "mistral" and not mistral_configured():
+    st.sidebar.warning("Mistral is selected, but MISTRAL_API_KEY is missing. Set MISTRAL_API_KEY in your environment to enable live runs.")
+mode_choice = st.sidebar.radio(
+    "Mode",
+    ["auto", "hybrid", "sequential", "parallel", "single", "all four"], key="mode_choice",
+    help="auto: pick workflow automatically from the case.\n\n" + "\n\n".join(f"{k}: {v}" for k, v in MODE_HELP.items()),
+)
 cases = all_cases()
 labels = {f"{c['case_id']} · {c['scenario']}": c for c in cases}
 case_label = st.sidebar.selectbox("Case", list(labels))
@@ -165,7 +179,7 @@ with st.sidebar.expander("Options"):
     slip = st.slider("Model slip rate (offline)", 0.0, 1.0, 0.0, 0.05, disabled=llm_name != "offline" or inject)
     scale = st.slider("Time scale (offline; 1 = real time)", 0.1, 1.0, 1.0, 0.05, disabled=llm_name != "offline")
 run_clicked = st.sidebar.button("Run", type="primary", width="stretch",
-                                disabled=llm_name == "gemini" and not gemini_configured())
+                                disabled=llm_name == "gemini" and not gemini_configured() or (llm_name == "mistral" and not mistral_configured()))
 
 tab_run, tab_arch, tab_bench = st.tabs(["Run a case", "Architecture", "Benchmark"])
 
@@ -175,7 +189,12 @@ with tab_run:
         st.caption(f"Order {case['order_id']} · as of {case['as_of']} · what makes it hard: {case['what_makes_it_hard']}"
                    + (f" · injected fault: {', '.join(f['tool'] + ' ' + f['type'] for f in case['faults'])}" if case["faults"] else ""))
     if run_clicked:
-        modes = list(cfg.MODES) if mode_choice == "all four" else [mode_choice]
+        if mode_choice == "all four":
+            modes = list(cfg.MODES)
+        elif mode_choice == "auto":
+            modes = [select_workflow_mode(case)]
+        else:
+            modes = [mode_choice]
         outs = []
         with st.spinner(f"Running {', '.join(modes)} with {llm_name}..."):
             for mode in modes:

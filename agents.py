@@ -93,9 +93,9 @@ def run_agent(ctx: RunContext, agent_name: str, system_prompt: str, tool_names: 
             return report, None
         except Exception as exc:  # LLM/API error, invalid JSON after re-asks, recursion limit...
             last_error = f"{type(exc).__name__}: {exc}"[:300]
+            # print(f"[{agent_name} attempt {attempt}] ERROR: {type(exc).__name__}: {exc}")
             now = ctx.recorder.now()
             ctx.recorder.add_event(kind="error", agent=agent_name, name="agent_error", t0=now, t1=now, attempt=attempt, error=last_error)
-    return None, last_error
 
 
 def make_finding(agent: str, ctx: RunContext, report, error: str | None) -> Finding:
